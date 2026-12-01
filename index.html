@@ -52,7 +52,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .seq span.done{opacity:1}.seq span.cur{opacity:1;transform:scale(1.35);outline:3px solid var(--ink);outline-offset:1px}
 .octs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .octs[hidden]{display:none}
-.piano{direction:ltr;height:clamp(180px,36vh,290px);display:flex;gap:3px;margin-top:auto;padding-bottom:6px}
+.piano{direction:ltr;height:clamp(180px,36vh,290px);display:flex;gap:2px;margin-top:auto;padding-bottom:6px;width:100vw;margin-inline:calc(50% - 50vw);padding-inline:max(4px,env(safe-area-inset-left))}
 .slot{flex:1;position:relative;display:flex}
 .slot[hidden]{display:none}
 .wk{flex:1;position:relative;background:#fff;border-radius:0 0 12px 12px;box-shadow:0 6px 0 #c9c0d8;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 10px;color:#2a1a40}
@@ -62,7 +62,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .wk{-webkit-touch-callout:none}.wk.down{transform:translateY(4px);box-shadow:0 2px 0 #c9c0d8;background:#f1ecff}
 .wk.glow{animation:glow .7s infinite alternate}
 @keyframes glow{from{background:#fff}to{background:#fff3a0;transform:translateY(-5px)}}
-.bk{position:absolute;top:0;right:calc(-31% - 2px);width:62%;height:58%;background:#2a1a40;border-radius:0 0 8px 8px;z-index:3;box-shadow:0 4px 0 #000;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 8px;color:#fff3c4}
+.bk{position:absolute;top:0;right:calc(-31% - 1px);width:62%;height:58%;background:#2a1a40;border-radius:0 0 8px 8px;z-index:3;box-shadow:0 4px 0 #000;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 8px;color:#fff3c4}
 .bk[hidden]{display:none}
 .bk i{display:block;width:55%;max-width:18px;aspect-ratio:1;border-radius:50%}
 .bk b{font-size:12px;font-weight:700;margin-top:4px;white-space:nowrap}
@@ -82,7 +82,8 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 @keyframes fall{to{transform:translate(var(--dx),110vh) rotate(600deg)}}
 .tip{font-size:14px;opacity:.75;text-align:center;margin:0}
 @media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}.staff svg{max-height:190px}}
-@media(max-width:819px){.tip{display:none}.piano{position:sticky;bottom:0;z-index:5;background:var(--bg);padding-top:6px;height:clamp(170px,30vh,240px)}#p-hw .note{display:none}}
+.wk b{font-size:clamp(13px,2.6vw,20px)}
+@media(max-width:739px){.tip{display:none}.piano{position:sticky;bottom:0;z-index:5;background:var(--bg);padding-top:6px;height:clamp(170px,30vh,240px)}#p-hw .note{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -259,7 +260,7 @@ piano.innerHTML=K.filter(k=>!k.black).map(w=>{
 }).join('');
 const slots=[...piano.querySelectorAll('.slot')],BTN={};
 piano.querySelectorAll('button').forEach(b=>BTN[b.dataset.m]=b);
-const mq=matchMedia('(min-width:820px)');
+const mq=matchMedia('(min-width:740px)');
 const inView=m=>m>=48+12*view&&m<=60+12*view;
 function layout(){
   const all=mq.matches,hwR=mode==='hw'?hwRange():null,lo=hwR?hwR[0]:48+12*view,hi=hwR?hwR[1]:lo+12;
