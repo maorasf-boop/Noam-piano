@@ -73,6 +73,13 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .f.on{display:block}.wk .f{top:auto;bottom:40px;width:34px;height:34px;line-height:34px;font-size:20px}.wk:has(.f.on) i{visibility:hidden}.piano.dense .bk b{display:none}.bk .f{top:10%;width:24px;height:24px;line-height:24px;font-size:15px}
 .fing{font-size:clamp(30px,8vw,48px);font-weight:900;line-height:1.1;display:flex;gap:18px;justify-content:center;flex-wrap:wrap}
 .fing small{display:block;font-size:15px;font-weight:700;opacity:.75}
+.score{background:#fffdf7;color:#1b1b1b;border-radius:20px;box-shadow:0 5px 0 rgba(0,0,0,.15);padding:8px 6px 4px}
+.score[hidden]{display:none}
+.shead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 10px 4px;font-weight:900;font-size:18px}
+.shead small{font-weight:500;font-size:14px;opacity:.7}
+.sbox{max-height:min(62vh,640px);overflow-y:auto;direction:ltr;scroll-behavior:smooth}
+.sbox svg{display:block}
+.smsg{padding:20px;text-align:center;font-weight:700}
 .shake{animation:shake .35s}
 @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 .pop{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:9}
@@ -83,9 +90,10 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .tip{font-size:14px;opacity:.75;text-align:center;margin:0}
 @media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}.staff svg{max-height:190px}}
 .wk b{font-size:clamp(13px,2.6vw,20px)}
-@media(max-width:739px){.tip{display:none}.piano{position:sticky;bottom:0;z-index:5;background:var(--bg);padding-top:6px;height:clamp(170px,30vh,240px)}#p-hw .note{display:none}}
+@media(max-width:739px){.sbox{max-height:46vh}.tip{display:none}.piano{position:sticky;bottom:0;z-index:5;background:var(--bg);padding-top:6px;height:clamp(170px,30vh,240px)}#p-hw .note{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.5/build/cjs/vexflow.js" defer></script>
 </head>
 <body>
 <div class="wrap">
@@ -156,9 +164,15 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
         <button class="btn small" id="hwListen">▶ הקשב</button>
         <button class="btn small" id="hwSpeed">🐢 לאט</button>
         <button class="btn small" id="hwRestart">↺ מההתחלה</button>
+        <button class="btn small" id="hwScore">📄 דף תווים</button>
       </div>
       <p class="note">המספר על הקליד = איזו אצבע: 1 אגודל · 2 אצבע · 3 אמה · 4 קמיצה · 5 זרת</p>
     </div>
+  </section>
+
+  <section class="score" id="score" hidden>
+    <div class="shead"><span id="sTitle"></span><small>הצבע הוורוד = מה לנגן עכשיו</small></div>
+    <div class="sbox" id="sbox"></div>
   </section>
 
   <div class="octs" id="octs">
@@ -364,7 +378,7 @@ function plSilence(){if(!PL)return;PL.tids.forEach(clearTimeout);PL.tids=[];PL.l
 function plStep(){
   if(!PL||!PL.playing)return;
   const P=PL;if(P.i>=P.ev.length){plEnd();return}
-  const e=P.ev[P.i];let len=0;
+  const e=P.ev[P.i];let len=0;if(mode==='hw')renderScore(e.t);
   e.notes.forEach(o=>{const v=noteOn(o.m,e.notes.length>1?.22:.3),b=BTN[o.m],x={v,b};P.live.push(x);if(b){showKey(o.m);b.classList.add('down')}
     const d=Math.max(.3,o.b*P.spb*.95);len=Math.max(len,o.b*P.spb);markSelf(d);
     P.tids.push(setTimeout(()=>{noteOff(v);if(b)b.classList.remove('down');P.live=P.live.filter(y=>y!==x)},d*1000))});
@@ -401,12 +415,28 @@ const HW=[
   {n:'43. אטיוד',sub:'א. גנסינה · "לא למהר"',bpm:[45,65],
    rh:[[76,1,3],[74,1,2],[74,1,2],[72,1,1], [76,1,3],[74,1,2],[74,1,2],[72,1,1], [76,1,3],[77,1,4],[79,1,5],[77,1,4], [76,1,3],[74,1,2],[72,2,1]],
    lh:[[[60,67],3,[5,1]],[null,1], [[60,67],3,[5,1]],[null,1], [[60,67],3,[5,1]],[null,1], [[60,67],2,[5,1]],[null,2]],
-   pickup:0,bars:4},
+   pickup:0,bars:4,
+   /* full sheet: k keys (or 'r' rest), d duration, f fingers (per key), a articulation, tie = tied to the next note */
+   score:{key:'C',time:'C',clefs:['treble','treble'],m:[
+     {rh:[{k:'e/5',d:'q',f:3},{k:'d/5',d:'q',f:2},{k:'d/5',d:'q',f:2},{k:'c/5',d:'q',f:1}],lh:[{k:['c/4','g/4'],d:'hd',f:[5,1]},{k:'r',d:'q'}]},
+     {rh:[{k:'e/5',d:'q',f:3},{k:'d/5',d:'q',f:2},{k:'d/5',d:'q',f:2},{k:'c/5',d:'q',f:1}],lh:[{k:['c/4','g/4'],d:'hd',f:[5,1]},{k:'r',d:'q'}]},
+     {rh:[{k:'e/5',d:'q',f:3},{k:'f/5',d:'q',f:4},{k:'g/5',d:'q',f:5},{k:'f/5',d:'q',f:4}],lh:[{k:['c/4','g/4'],d:'hd',f:[5,1]},{k:'r',d:'q'}]},
+     {rh:[{k:'e/5',d:'q',f:3},{k:'d/5',d:'q',f:2},{k:'c/5',d:'h',f:1}],lh:[{k:['c/4','g/4'],d:'h',f:[5,1]},{k:'r',d:'h'}]}]}},
   /* 31. Kukolki, French children's song, G major, 2-beat pickup; LH notes are tied, so they are given with start time (lhAt: [t, midis, beats, fingers]) */
   {n:'31. בובות',sub:'שיר ילדים צרפתי · "אלגרטו" (די מהר)',bpm:[60,96],pickup:2,bars:8,
    rh:[[71,1,3],[71,1,3], [67,2,1],[71,2,3], [74,2,5],[67,1,1],[67,1,1], [69,1,2],[72,1,4],[71,1,3],[69,1,2],
        [71,1,3],[67,1,1],[71,1,3],[71,1,3], [67,2,1],[71,2,3], [74,2,5],[67,1,1],[67,1,1], [69,1,2],[72,1,4],[71,1,3],[69,1,2], [[67,71],2,[1,3]]],
-   lhAt:[[2,[55,62],8,[5,1]],[10,[60],2,[2]],[12,[62],14,[1]],[14,[55],12,[5]],[26,[60],2,[2]],[28,[62],4,[1]],[30,[55],2,[5]]]}
+   lhAt:[[2,[55,62],8,[5,1]],[10,[60],2,[2]],[12,[62],14,[1]],[14,[55],12,[5]],[26,[60],2,[2]],[28,[62],4,[1]],[30,[55],2,[5]]],
+   score:{key:'G',time:'C',clefs:['treble','bass'],m:[
+     {beats:2,rh:[{k:'b/4',d:'q',f:3,a:'a.'},{k:'b/4',d:'q',a:'a.'}],lh:[{k:'r',d:'h'}]},
+     {rh:[{k:'g/4',d:'h',f:1},{k:'b/4',d:'h',f:3}],lh:[{k:['g/3','d/4'],d:'w',f:[5,1],tie:1}]},
+     {rh:[{k:'d/5',d:'h',f:5},{k:'g/4',d:'q',f:1},{k:'g/4',d:'q'}],lh:[{k:['g/3','d/4'],d:'w'}]},
+     {rh:[{k:'a/4',d:'q',f:2},{k:'c/5',d:'q',f:4},{k:'b/4',d:'q',f:3},{k:'a/4',d:'q',f:2}],lh:[{k:'c/4',d:'h',f:2},{k:'d/4',d:'h',f:1,tie:1}]},
+     {rh:[{k:'b/4',d:'q',f:3},{k:'g/4',d:'q',f:1},{k:'b/4',d:'q',f:3,a:'a.'},{k:'b/4',d:'q',a:'a.'}],lh:[{k:['g/3','d/4'],d:'w',f:[5,null],tie:1}]},
+     {rh:[{k:'g/4',d:'h',f:1},{k:'b/4',d:'h',f:3}],lh:[{k:['g/3','d/4'],d:'w',tie:1}]},
+     {rh:[{k:'d/5',d:'h',f:5},{k:'g/4',d:'q',f:1},{k:'g/4',d:'q'}],lh:[{k:['g/3','d/4'],d:'w'}]},
+     {rh:[{k:'a/4',d:'q',f:2},{k:'c/5',d:'q',f:4},{k:'b/4',d:'q',f:3},{k:'a/4',d:'q',f:2}],lh:[{k:'c/4',d:'h',f:2},{k:'d/4',d:'h',f:1,tie:1}]},
+     {beats:2,rh:[{k:['g/4','b/4'],d:'h',f:[1,3]}],lh:[{k:['g/3','d/4'],d:'h',f:[5,null]}]}]}}
 ];
 let hwP=0,hwHand=ls('hwHand')||'r',hwSlow=true,steps=[],si=0,got=new Set();
 function hwRange(){const ms=hwEventsAll(HW[hwP],'b').flatMap(e=>e.notes.map(o=>o.m));let lo=Math.min(...ms),hi=Math.max(...ms);while(byM[lo]&&byM[lo].black)lo--;while(byM[hi]&&byM[hi].black)hi++;lo=Math.max(LO,lo-(lo%12===0?0:0));return[lo,hi]}
@@ -428,6 +458,7 @@ function hwPaint(){
 }
 function hwSeq(){$('hwSeq').innerHTML=steps.map((s,j)=>{const r=s.notes.find(o=>o.h==='r')||s.notes[0],k=byM[r.m];return `<span class="${j<si?'done':j===si?'cur':''}" style="background:${k.black?WC[k.below]:k.col}"></span>`}).join('')}
 function hwGuide(){
+  renderScore(scoreCur());
   if(si>=steps.length){glowSet({});return}
   const s=steps[si],left=s.notes.filter(o=>!got.has(o.m));
   glowSet(Object.fromEntries(left.map(o=>[o.m,o.f])));
@@ -440,14 +471,82 @@ function hwGuide(){
   const P=HW[hwP],bar=s.t<P.pickup?'פתיחה':`תיבה ${Math.floor((s.t-P.pickup)/4)+1} מתוך ${P.bars}`;
   $('hwMsg').textContent=bar+(s.notes.length>1?' · ללחוץ ביחד!':'');
 }
-function hwStart(){stopTimers();hwBuild();hwPaint();hwSeq();hwGuide()}
+/* ---------- full sheet music (VexFlow) ---------- */
+let showScore=ls('score')!=='0',scoreLine=-1;
+const DUR={q:1,h:2,hd:3,w:4};
+function scoreCur(){return si<steps.length?steps[si].t:1e9}
+function renderScore(curT){
+  const box=$('sbox'),sec=$('score'),P=HW[hwP],S=P.score;
+  sec.hidden=!(mode==='hw'&&showScore&&S);$('hwScore').classList.toggle('on',showScore);
+  document.querySelector('.staff').style.display=(mode==='hw'&&showScore&&S)?'none':'';
+  if(sec.hidden)return;
+  $('sTitle').textContent=P.n;
+  if(!window.Vex||!Vex.Flow){box.innerHTML='<div class="smsg">טוען תווים…</div>';return}
+  const VF=Vex.Flow,W=box.clientWidth;if(W<50)return;
+  const sc=W>=900?1.3:W>=600?1.12:1,w=W/sc;
+  const per=w<420?2:w<700?3:4;
+  const nl=Math.ceil(S.m.length/per),pl=Math.ceil(S.m.length/nl),lines=[];for(let i=0;i<S.m.length;i+=pl)lines.push(S.m.slice(i,i+pl).map((m,j)=>i+j));
+  const SYS=250,GAP=95,TOP=34;
+  box.innerHTML='';
+  const ren=new VF.Renderer(box,VF.Renderer.Backends.SVG);ren.resize(W,Math.ceil(lines.length*SYS*sc)+10);
+  const ctx=ren.getContext();ctx.scale(sc,sc);
+  const INK='#1b1b1b',NOW='#ff2f6d',DONE='#9a93a8';
+  const hand=hwHand,live=st=>hand==='b'||(hand==='r'?st===0:st===1);
+  const seq=[[],[]],t=[0,0],prevTie=[null,null];let curLine=-1;
+  lines.forEach((ids,li)=>{
+    const y=li*SYS+TOP,weights=ids.map(i=>.55+.45*((S.m[i].beats||4)/4)),first=li===0?95:70;
+    const ws=weights.reduce((a,b)=>a+b,0),avail=w-10-first;let x=5;
+    ids.forEach((mi,j)=>{
+      const M=S.m[mi],mw=avail*weights[j]/ws+(j===0?first:0),beats=M.beats||4;
+      const st=[new VF.Stave(x,y,mw),new VF.Stave(x,y+GAP,mw)];
+      st.forEach((s,k)=>{if(j===0){s.addClef(S.clefs[k]).addKeySignature(S.key);if(li===0)s.addTimeSignature(S.time)}
+        if(mi===S.m.length-1)s.setEndBarType(VF.Barline.type.END)});
+      const nx=Math.max(st[0].getNoteStartX(),st[1].getNoteStartX());st.forEach(s=>{s.setNoteStartX(nx);s.setContext(ctx).draw()});
+      if(j===0){new VF.StaveConnector(st[0],st[1]).setType('brace').setContext(ctx).draw();new VF.StaveConnector(st[0],st[1]).setType('singleLeft').setContext(ctx).draw()}
+      new VF.StaveConnector(st[0],st[1]).setType(mi===S.m.length-1?'boldDoubleRight':'singleRight').setContext(ctx).draw();
+      const voices=[M.rh,M.lh].map((arr,k)=>{
+        const notes=arr.map(n=>{
+          const rest=n.k==='r',keys=rest?[S.clefs[k]==='bass'?'d/3':'b/4']:[].concat(n.k);
+          const sn=new VF.StaveNote({keys,duration:n.d+(rest?'r':''),clef:S.clefs[k],auto_stem:!rest});
+          if(n.d==='hd')VF.Dot.buildAndAttach([sn],{all:true});
+          if(n.a)sn.addModifier(new VF.Articulation(n.a).setPosition(k===0?VF.Modifier.Position.ABOVE:VF.Modifier.Position.BELOW),0);
+          const fs=[].concat(n.f??[]);
+          fs.slice().reverse().forEach(f=>{if(f==null)return;const a=new VF.Annotation(String(f)).setFont('Arial',12,'bold').setVerticalJustification(k===0?VF.Annotation.VerticalJustify.TOP:VF.Annotation.VerticalJustify.BOTTOM);sn.addModifier(a,0)});
+          /* a note continued by a tie is held, not struck */
+          const held=!rest&&prevTie[k]&&keys.every(q=>prevTie[k].includes(q));
+          const on=t[k];t[k]+=DUR[n.d];
+          if(!rest&&!held&&live(k)){const c=on===curT?NOW:on<curT?DONE:INK;sn.setStyle({fillStyle:c,strokeStyle:c});if(on===curT&&curLine<0)curLine=li}
+          else if(!rest&&held&&live(k)&&on<curT)sn.setStyle({fillStyle:DONE,strokeStyle:DONE});
+          seq[k].push({sn,keys,tie:!!n.tie,li});prevTie[k]=n.tie?keys:null;
+          return sn;
+        });
+        return new VF.Voice({num_beats:beats,beat_value:4}).setMode(VF.Voice.Mode.SOFT).addTickables(notes);
+      });
+      new VF.Formatter().joinVoices([voices[0]]).joinVoices([voices[1]]).format(voices,mw-(nx-x)-14);
+      voices.forEach((v,k)=>v.draw(ctx,st[k]));
+      x+=mw;
+    });
+  });
+  /* ties, split in two when they cross to the next line */
+  seq.forEach(list=>list.forEach((a,i)=>{
+    if(!a.tie||!list[i+1])return;const b=list[i+1],idx=a.keys.map((q,ai)=>[ai,b.keys.indexOf(q)]).filter(p=>p[1]>=0);
+    const fi=idx.map(p=>p[0]),la=idx.map(p=>p[1]);if(!fi.length)return;
+    if(a.li===b.li)new VF.StaveTie({first_note:a.sn,last_note:b.sn,first_indices:fi,last_indices:la}).setContext(ctx).draw();
+    else{new VF.StaveTie({first_note:a.sn,last_note:null,first_indices:fi,last_indices:fi}).setContext(ctx).draw();new VF.StaveTie({first_note:null,last_note:b.sn,first_indices:la,last_indices:la}).setContext(ctx).draw()}
+  }));
+  if(curLine>=0&&curLine!==scoreLine&&box.scrollHeight>box.clientHeight+4)box.scrollTop=Math.max(0,(curLine*SYS)*sc-8);
+  scoreLine=curLine;
+}
+let scoreRO=new ResizeObserver(()=>{if(mode==='hw')renderScore(scoreCur())});scoreRO.observe($('sbox'));
+window.addEventListener('load',()=>{if(mode==='hw')renderScore(scoreCur())});
+function hwStart(){stopTimers();scoreLine=-1;hwBuild();hwPaint();hwSeq();hwGuide()}
 function hwAns(m){
   if(busy||si>=steps.length)return;
   const s=steps[si];
   if(s.notes.some(o=>o.m===m)){
     got.add(m);
     if(s.notes.every(o=>got.has(o.m))){si++;got.clear();hwSeq();
-      if(si>=steps.length){busy=true;glowSet({});addStar(hwHand==='b'?5:3);setTimeout(()=>{cheer(hwHand==='b'?'שתי ידיים! אלוף! 🏆':'סיימת! ⭐⭐⭐');$('hwMsg').textContent=hwHand==='r'?'עכשיו נסה יד שמאל 🤚':hwHand==='l'?'עכשיו שתי ידיים ביחד 🙌':'עוד פעם? נסה ב🐇 רגיל';busy=false},450);return}
+      if(si>=steps.length){busy=true;glowSet({});renderScore(1e9);addStar(hwHand==='b'?5:3);setTimeout(()=>{cheer(hwHand==='b'?'שתי ידיים! אלוף! 🏆':'סיימת! ⭐⭐⭐');$('hwMsg').textContent=hwHand==='r'?'עכשיו נסה יד שמאל 🤚':hwHand==='l'?'עכשיו שתי ידיים ביחד 🙌':'עוד פעם? נסה ב🐇 רגיל';busy=false},450);return}
     }
     hwGuide();
   }else{shake();$('hwMsg').textContent='אופס! לחץ על הקליד עם המספר'}
@@ -458,6 +557,7 @@ $('hwPieces').addEventListener('click',e=>{const b=e.target.closest('button');if
 $('hwHands').addEventListener('click',e=>{const b=e.target.closest('button');if(b){hwHand=b.dataset.h;ls('hwHand',hwHand);hwStart()}});
 $('hwSpeed').onclick=()=>{stopTimers();hwSlow=!hwSlow;hwPaint()};
 $('hwRestart').onclick=hwStart;
+$('hwScore').onclick=()=>{showScore=!showScore;ls('score',showScore?'1':'0');renderScore(scoreCur())};
 $('hwListen').onclick=()=>plToggle(['hw',hwP,hwHand,hwSlow].join(),'hwListen',()=>{
   const p=HW[hwP],mp=new Map();
   hwEvents().forEach(e=>{const g=mp.get(e.t)||{t:e.t,notes:[]};e.notes.forEach(o=>g.notes.push({m:o.m,b:e.b}));mp.set(e.t,g)});
@@ -523,6 +623,7 @@ function setMode(m){
   mode=m;stopTimers();clearGlow();busy=false;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
   ['play','quiz','song','hw'].forEach(k=>$('p-'+k).hidden=k!==m);
+  if(m!=='hw'){$('score').hidden=true;document.querySelector('.staff').style.display=''}
   layout();
   if(m==='play'){staff(null);$('playName').textContent='🎶';$('playName').style.color='';$('playSub').textContent='לחץ על קליד ותראה איפה התו גר!'}
   if(m==='quiz'){target=null;paintLevels();newQ()}
