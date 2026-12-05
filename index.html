@@ -405,7 +405,7 @@ $('hear').onclick=()=>{if(target)tone(target.m)};
 $('songs').innerHTML=SONGS.map((s,k)=>`<button class="btn small" data-s="${k}">${s.n}</button>`).join('');
 $('songs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSong(+b.dataset.s)});
 /* playback with pause / resume: events {t (beats), notes:[{m,b}]} */
-let PL=null;
+let PL=null,nextT=null;
 function plLabel(){
   ['listen','hwListen'].forEach(id=>$(id).textContent='▶ הקשב');
   if(PL)$(PL.btn).textContent=PL.playing?'⏸ עצור':'▶ המשך';
@@ -426,11 +426,11 @@ function plEnd(){const P=PL;plSilence();PL=null;plLabel();if(P&&P.onEnd)P.onEnd(
 function plToggle(key,btn,make){
   au();
   if(PL&&PL.key===key){
-    if(PL.playing){plSilence();PL.playing=false}
-    else{PL.playing=true;plStep()}
+    if(PL.playing){plSilence();PL.playing=false;if(mode==='hw')hwGuide();else if(mode==='song')guide()}
+    else{PL.playing=true;glowSet({});plStep()}
     plLabel();return;
   }
-  stopTimers();const m=make();PL={key,btn,ev:m.ev,spb:m.spb,onEnd:m.onEnd,i:0,playing:true,tids:[],live:[]};plLabel();plStep();
+  stopTimers();const m=make();PL={key,btn,ev:m.ev,spb:m.spb,onEnd:m.onEnd,i:0,playing:true,tids:[],live:[]};clearTimeout(nextT);glowSet({});plLabel();plStep();
 }
 let gT=[];
 function stopTimers(){plSilence();PL=null;plLabel();gT.forEach(clearTimeout);gT=[]}
@@ -438,12 +438,13 @@ function gliss(up){au();stopTimers();const ks=K.filter(k=>!k.black).map(k=>k.m);
 $('glUp').onclick=()=>gliss(true);$('glDown').onclick=()=>gliss(false);
 function setSong(k){stopTimers();song=k;pos=0;busy=false;document.querySelectorAll('#songs button').forEach(b=>b.classList.toggle('on',+b.dataset.s===k));$('sMsg').textContent='לחץ על הקליד הזוהר';renderSeq();guide()}
 function renderSeq(){$('seq').innerHTML=SONGS[song].q.map((m,j)=>{const k=byM[m],c=k.black?WC[k.below]:k.col;return `<span class="${k.black?'blk ':''}${j<pos?'done':j===pos?'cur':''}" style="background:${c}"></span>`}).join('')}
-function guide(){const q=SONGS[song].q;if(pos<q.length){glow(q[pos]);staff(noteOf(byM[q[pos]],'s'))}else clearGlow()}
+const listening=()=>!!(PL&&PL.playing);
+function guide(){const q=SONGS[song].q;if(pos<q.length){glow(listening()?null:q[pos]);staff(noteOf(byM[q[pos]],'s'))}else clearGlow()}
 function songAns(m){
   const q=SONGS[song].q;if(busy||pos>=q.length)return;
   if(m===q[pos]){pos++;renderSeq();
     if(pos===q.length){busy=true;clearGlow();addStar(3);setTimeout(()=>{cheer('ניגנת את כל השיר! ⭐⭐⭐');$('sMsg').textContent='וואו! רוצה עוד שיר?';busy=false},450)}
-    else guide()}
+    else{clearGlow();clearTimeout(nextT);nextT=setTimeout(guide,220)}}
   else{shake();$('sMsg').textContent='אופס! חפש את הקליד הזוהר'}
 }
 $('listen').onclick=()=>plToggle('song'+song,'listen',()=>({spb:.45,onEnd:guide,ev:SONGS[song].q.map((m,j)=>({t:j,notes:[{m,b:1.3}]}))}));
@@ -501,7 +502,7 @@ function hwGuide(){
   renderScore(scoreCur());
   if(si>=steps.length){glowSet({});return}
   const s=steps[si],left=s.notes.filter(o=>!got.has(o.m));
-  glowSet(Object.fromEntries(left.map(o=>[o.m,o.f])));
+  glowSet(listening()?{}:Object.fromEntries(left.map(o=>[o.m,o.f])));
   staff(s.notes.map(o=>({...noteOf(byM[o.m],'s'),h:hwHand==='b'?o.h:undefined})));
   const fs=h=>s.notes.filter(o=>o.h===h).map(o=>o.f).join('+');
   let html='';
@@ -652,6 +653,7 @@ function hwAns(m){
     got.add(m);
     if(s.notes.every(o=>got.has(o.m))){si++;got.clear();hwSeq();
       if(si>=steps.length){busy=true;glowSet({});renderScore(1e9);addStar(hwHand==='b'?5:3);setTimeout(()=>{cheer(hwHand==='b'?'שתי ידיים! אלוף! 🏆':'סיימת! ⭐⭐⭐');$('hwMsg').textContent=hwHand==='r'?'עכשיו נסה יד שמאל 🤚':hwHand==='l'?'עכשיו שתי ידיים ביחד 🙌':'עוד פעם? נסה ב🐇 רגיל';busy=false},450);return}
+      glowSet({});renderScore(scoreCur());clearTimeout(nextT);nextT=setTimeout(hwGuide,220);return;
     }
     hwGuide();
   }else{shake();$('hwMsg').textContent='אופס! לחץ על הקליד עם המספר'}
@@ -752,7 +754,7 @@ function setMode(m){
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){au();setMode(b.dataset.m)}});
 
 /* on the GitHub site: if a newer version was published, reload it (phones keep an old copy for a while) */
-const APP_V='2026-12-05-2';
+const APP_V='2026-12-05-3';
 if(location.hostname.endsWith('github.io')){
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_V='([^']+)'/);
