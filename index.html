@@ -55,7 +55,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .dock{margin-top:auto;width:100vw;margin-inline:calc(50% - 50vw);position:sticky;bottom:0;z-index:5;background:var(--bg);padding-top:6px}
 .stage.nostaff{grid-template-columns:minmax(0,1fr)}
 .piano{direction:ltr;height:clamp(180px,36vh,290px);display:flex;gap:2px;padding-bottom:6px;padding-inline:max(4px,env(safe-area-inset-left))}
-.tape{position:relative;height:clamp(150px,24vh,230px);background:#fffdf7;overflow:hidden;border-top:3px solid rgba(0,0,0,.12);border-bottom:3px solid rgba(0,0,0,.12);margin-bottom:4px}
+.tape{position:relative;height:clamp(225px,44vh,345px);background:#fffdf7;overflow:hidden;border-top:3px solid rgba(0,0,0,.12);border-bottom:3px solid rgba(0,0,0,.12);margin-bottom:4px}
 .tape[hidden]{display:none}.tape{touch-action:pan-y;user-select:none}
 .tapeIn{position:absolute;top:0;left:0;height:100%;transition:transform .45s cubic-bezier(.3,.7,.3,1);will-change:transform;cursor:pointer}
 .tapeIn svg{display:block}
@@ -107,7 +107,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .tip{font-size:14px;opacity:.75;text-align:center;margin:0}
 @media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}.staff svg{max-height:190px}}
 .wk b{font-size:clamp(13px,2.6vw,20px)}
-@media(max-width:739px){.tip{display:none}.dock{position:sticky;bottom:0;z-index:5;background:var(--bg);padding-top:6px}.piano{height:clamp(160px,28vh,230px)}.tape{height:clamp(120px,19vh,170px)}#p-hw .note{display:none}}
+@media(max-width:739px){.tip{display:none}.dock{position:sticky;bottom:0;z-index:5;background:var(--bg);padding-top:6px}.piano{height:clamp(160px,28vh,230px)}.tape{height:clamp(180px,30vh,255px)}#p-hw .note{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.5/build/cjs/vexflow.js" defer></script>
@@ -640,7 +640,7 @@ function renderTape(curT){
   if(tape.hidden)return;
   if(!window.Vex||!Vex.Flow){inner.innerHTML='<div class="smsg">טוען תווים…</div>';return}
   const W=tape.clientWidth,H=tape.clientHeight;if(W<50||H<50)return;
-  const SYS=250,sc=Math.min(H/(SYS+14),1.35),BW=W>=900?80:66;
+  const SYS=250,sc=Math.min(H/(SYS+14),2.05),BW=W>=900?80:66;
   const ids=S.m.map((m,i)=>i);
   const out=drawSheet(inner,S,[ids],W,sc,SYS,curT,(mi,j)=>(S.m[mi].beats||4)*BW+(j===0?105:12));
   const head=Math.round(W*.2),x=(out.nowX??out.lastX)*sc;
@@ -796,7 +796,7 @@ function setMode(m){
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){au();setMode(b.dataset.m)}});
 
 /* on the GitHub site: if a newer version was published, reload it (phones keep an old copy for a while) */
-const APP_V='2026-12-05-7';
+const APP_V='2026-12-05-8';
 if(location.hostname.endsWith('github.io')){
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_V='([^']+)'/);
