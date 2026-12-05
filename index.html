@@ -53,7 +53,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .octs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .octs[hidden]{display:none}
 .piano{direction:ltr;height:clamp(180px,36vh,290px);display:flex;gap:2px;margin-top:auto;padding-bottom:6px;width:100vw;margin-inline:calc(50% - 50vw);padding-inline:max(4px,env(safe-area-inset-left))}
-.slot{flex:1;position:relative;display:flex}
+.slot{flex:1;position:relative;display:flex}.piano{touch-action:none}
 .slot[hidden]{display:none}
 .wk{flex:1;position:relative;background:#fff;border-radius:0 0 12px 12px;box-shadow:0 6px 0 #c9c0d8;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 10px;color:#2a1a40}
 .wk i{display:block;width:70%;max-width:40px;aspect-ratio:1;border-radius:50%}
@@ -122,6 +122,11 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
       <div class="big" id="playName">🎶</div>
       <div class="sub" id="playSub">לחץ על קליד ותראה איפה התו גר!</div>
       <p class="note">קליד שחור הוא חצי צעד בין שני תווים: מהתו שמשמאלו הוא <b>דיאז ♯</b> (קצת יותר גבוה), ומהתו שמימינו הוא <b>במול ♭</b> (קצת יותר נמוך).</p>
+      <div class="row">
+        <button class="btn small" id="glUp">⬆ גליסנדו עולה</button>
+        <button class="btn small" id="glDown">⬇ גליסנדו יורד</button>
+      </div>
+      <p class="note">גליסנדו = להחליק עם האצבע על הקלדים. נסה בעצמך: גרור את האצבע על הפסנתר!</p>
     </div>
 
     <div class="panel" id="p-quiz" hidden>
@@ -205,7 +210,8 @@ const SONGS=[
   {n:'כוכב קטן',q:[60,60,67,67,69,69,67,65,65,64,64,62,62,60]},
   {n:'שיר השמחה',q:[64,64,65,67,67,65,64,62,60,60,62,64,64,62,62]},
   {n:'לאליזה (שחורים!)',q:[76,75,76,75,76,71,74,72,69,60,64,69,71,64,68,71,72]},
-  {n:'דו בכל הגבהים',q:[48,60,72,84,72,60,48]}
+  {n:'דו בכל הגבהים',q:[48,60,72,84,72,60,48]},
+  {n:'סולם כרומטי',q:[60,61,62,63,64,65,66,67,68,69,70,71,72,71,70,69,68,67,66,65,64,63,62,61,60]}
 ];
 const $=id=>document.getElementById(id);
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem('noamPiano.'+k);localStorage.setItem('noamPiano.'+k,v)}catch(e){return null}};
@@ -216,11 +222,20 @@ if(!POOL[level])level=1;
 
 /* ---------- sound ---------- */
 let ac;
-function au(){if(!ac){try{ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();return ac}
-function tone(m,t0=0,dur=1.3,vol=.32){const a=au();if(!a)return;markSelf(t0+dur);const t=a.currentTime+t0,f=440*2**((m-69)/12);const g=a.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur);g.connect(a.destination);[[1,'triangle',1],[2,'sine',.3],[3,'sine',.1]].forEach(([h,ty,v])=>{const o=a.createOscillator(),og=a.createGain();o.type=ty;o.frequency.value=f*h;og.gain.value=v;o.connect(og);og.connect(g);o.start(t);o.stop(t+dur+.05)})}
+/* real grand piano: Salamander Grand samples every 3 semitones, pitch-shifted to the nearest key; the synth plays only until they load */
+const SMP={48:'C3',51:'Ds3',54:'Fs3',57:'A3',60:'C4',63:'Ds4',66:'Fs4',69:'A4',72:'C5',75:'Ds5',78:'Fs5',81:'A5',84:'C6'},BUF={};let smpGo=false;
+const RAWP=Object.entries(SMP).map(([m,n])=>fetch('piano/'+n+'.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>[m,b]).catch(()=>null));
+function loadSamples(){if(smpGo||!ac)return;smpGo=true;RAWP.forEach(p=>p.then(x=>{if(x)try{ac.decodeAudioData(x[1],b=>{BUF[x[0]]=b},()=>{})}catch(e){}}))}
+function au(){if(!ac){try{ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();loadSamples();return ac}
+function near(m){let s=null;for(const k in BUF)if(s==null||Math.abs(k-m)<Math.abs(s-m))s=+k;return s!=null&&Math.abs(s-m)<=3?s:null}
+function sv(a,m,t,vol){const s=near(m);if(s==null)return null;const src=a.createBufferSource();src.buffer=BUF[s];src.playbackRate.value=2**((m-s)/12);const g=a.createGain();g.gain.setValueAtTime(vol*3,t);src.connect(g);g.connect(a.destination);src.start(t);return{a,g,os:[src]}}
+function tone(m,t0=0,dur=1.3,vol=.32){const a=au();if(!a)return;markSelf(t0+dur);const t=a.currentTime+t0,f=440*2**((m-69)/12);
+  const sp=sv(a,m,t,vol);if(sp){sp.g.gain.setTargetAtTime(.0001,t+dur*.8,.12);sp.os[0].stop(t+dur+.8);return}const g=a.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur);g.connect(a.destination);[[1,'triangle',1],[2,'sine',.3],[3,'sine',.1]].forEach(([h,ty,v])=>{const o=a.createOscillator(),og=a.createGain();o.type=ty;o.frequency.value=f*h;og.gain.value=v;o.connect(og);og.connect(g);o.start(t);o.stop(t+dur+.05)})}
 /* held notes: sound lasts while the key is held, fading like a real piano, and stops when released */
 function noteOn(m,vol=.32){
-  const a=au();if(!a)return null;const t=a.currentTime,f=440*2**((m-69)/12),g=a.createGain();
+  const a=au();if(!a)return null;const t=a.currentTime,f=440*2**((m-69)/12);
+  const sp=sv(a,m,t,vol);if(sp)return sp;
+  const g=a.createGain();
   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);
   g.gain.setTargetAtTime(.0001,t+.03,m<60?2.4:1.8);g.connect(a.destination);
   const os=[[1,'triangle',1],[2,'sine',.3],[3,'sine',.1]].map(([h,ty,v])=>{const o=a.createOscillator(),og=a.createGain();o.type=ty;o.frequency.value=f*h;og.gain.value=v;o.connect(og);og.connect(g);o.start(t);o.stop(t+14);return o});
@@ -229,7 +244,7 @@ function noteOn(m,vol=.32){
 function noteOff(v){
   if(!v)return;const t=v.a.currentTime,gg=v.g.gain;
   try{gg.cancelAndHoldAtTime(t)}catch(e){gg.cancelScheduledValues(t);gg.setValueAtTime(gg.value,t)}
-  gg.setTargetAtTime(.0001,t,.07);markSelf(.3);v.os.forEach(o=>{try{o.stop(t+.6)}catch(e){}});
+  gg.setTargetAtTime(.0001,t,.1);markSelf(.4);v.os.forEach(o=>{try{o.stop(t+.8)}catch(e){}});
 }
 const happy=()=>[72,76,79,84].forEach((m,i)=>tone(m,i*.1,i===3?.7:.3,.22));
 const oops=()=>{tone(50,0,.25,.18);tone(47,.14,.4,.18)};
@@ -301,6 +316,8 @@ const voices={};
 function start(b,id){stop(id);const m=+b.dataset.m;voices[id]={v:noteOn(m),b};b.classList.add('down');press(m)}
 function stop(id){const x=voices[id];if(!x)return;noteOff(x.v);x.b.classList.remove('down');delete voices[id]}
 piano.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();start(b,'p'+e.pointerId)});
+/* glissando: in play mode, sliding a finger across the keys plays each key it reaches */
+piano.addEventListener('pointermove',e=>{if(mode!=='play')return;const id='p'+e.pointerId,x=voices[id];if(!x)return;const el=document.elementFromPoint(e.clientX,e.clientY),b=el&&el.closest('#piano button');if(b&&b!==x.b)start(b,id)});
 const release=e=>stop('p'+e.pointerId);
 window.addEventListener('pointerup',release);window.addEventListener('pointercancel',release);
 piano.addEventListener('contextmenu',e=>e.preventDefault());
@@ -395,7 +412,10 @@ function plToggle(key,btn,make){
   }
   stopTimers();const m=make();PL={key,btn,ev:m.ev,spb:m.spb,onEnd:m.onEnd,i:0,playing:true,tids:[],live:[]};plLabel();plStep();
 }
-function stopTimers(){plSilence();PL=null;plLabel()}
+let gT=[];
+function stopTimers(){plSilence();PL=null;plLabel();gT.forEach(clearTimeout);gT=[]}
+function gliss(up){au();stopTimers();const ks=K.filter(k=>!k.black).map(k=>k.m);if(!up)ks.reverse();ks.forEach((m,i)=>gT.push(setTimeout(()=>{tone(m,0,i===ks.length-1?1.6:.8,.22);showKey(m);flash(BTN[m]);if(i===ks.length-1){const k=byM[m];staff(noteOf(k,'s'));$('playName').textContent=k.name;$('playName').style.color=k.col;$('playSub').textContent=up?'גליסנדו עולה ⬆':'גליסנדו יורד ⬇'}},i*60)))}
+$('glUp').onclick=()=>gliss(true);$('glDown').onclick=()=>gliss(false);
 function setSong(k){stopTimers();song=k;pos=0;busy=false;document.querySelectorAll('#songs button').forEach(b=>b.classList.toggle('on',+b.dataset.s===k));$('sMsg').textContent='לחץ על הקליד הזוהר';renderSeq();guide()}
 function renderSeq(){$('seq').innerHTML=SONGS[song].q.map((m,j)=>{const k=byM[m],c=k.black?WC[k.below]:k.col;return `<span class="${k.black?'blk ':''}${j<pos?'done':j===pos?'cur':''}" style="background:${c}"></span>`}).join('')}
 function guide(){const q=SONGS[song].q;if(pos<q.length){glow(q[pos]);staff(noteOf(byM[q[pos]],'s'))}else clearGlow()}
