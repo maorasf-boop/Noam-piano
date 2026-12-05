@@ -52,7 +52,15 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .seq span.done{opacity:1}.seq span.cur{opacity:1;transform:scale(1.35);outline:3px solid var(--ink);outline-offset:1px}
 .octs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .octs[hidden]{display:none}
-.piano{direction:ltr;height:clamp(180px,36vh,290px);display:flex;gap:2px;margin-top:auto;padding-bottom:6px;width:100vw;margin-inline:calc(50% - 50vw);padding-inline:max(4px,env(safe-area-inset-left))}
+.dock{margin-top:auto;width:100vw;margin-inline:calc(50% - 50vw);position:sticky;bottom:0;z-index:5;background:var(--bg);padding-top:6px}
+.stage.nostaff{grid-template-columns:minmax(0,1fr)}
+.piano{direction:ltr;height:clamp(180px,36vh,290px);display:flex;gap:2px;padding-bottom:6px;padding-inline:max(4px,env(safe-area-inset-left))}
+.tape{position:relative;height:clamp(150px,24vh,230px);background:#fffdf7;overflow:hidden;border-top:3px solid rgba(0,0,0,.12);border-bottom:3px solid rgba(0,0,0,.12);margin-bottom:4px}
+.tape[hidden]{display:none}
+.tapeIn{position:absolute;top:0;left:0;height:100%;transition:transform .45s cubic-bezier(.3,.7,.3,1);will-change:transform;cursor:pointer}
+.tapeIn svg{display:block}
+.playhead{position:absolute;top:0;bottom:0;left:20%;width:4px;margin-left:-2px;background:#ff2f6d;opacity:.55;pointer-events:none;border-radius:2px}
+#sbox{cursor:pointer}
 .slot{flex:1;position:relative;display:flex}.piano{touch-action:none}
 .slot[hidden]{display:none}
 .wk{flex:1;position:relative;background:#fff;border-radius:0 0 12px 12px;box-shadow:0 6px 0 #c9c0d8;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 10px;color:#2a1a40}
@@ -96,7 +104,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .tip{font-size:14px;opacity:.75;text-align:center;margin:0}
 @media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}.staff svg{max-height:190px}}
 .wk b{font-size:clamp(13px,2.6vw,20px)}
-@media(max-width:739px){.tip{display:none}.piano{position:sticky;bottom:0;z-index:5;background:var(--bg);padding-top:6px;height:clamp(170px,30vh,240px)}#p-hw .note{display:none}}
+@media(max-width:739px){.tip{display:none}.dock{position:sticky;bottom:0;z-index:5;background:var(--bg);padding-top:6px}.piano{height:clamp(160px,28vh,230px)}.tape{height:clamp(120px,19vh,170px)}#p-hw .note{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.5/build/cjs/vexflow.js" defer></script>
@@ -175,6 +183,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
         <button class="btn small" id="hwListen">▶ הקשב</button>
         <button class="btn small" id="hwSpeed">🐢 לאט</button>
         <button class="btn small" id="hwRestart">↺ מההתחלה</button>
+        <button class="btn small" id="hwTape">🎞 סרט תווים</button>
         <button class="btn small" id="hwScore">📄 דף תווים</button>
       </div>
       <p class="note">המספר על הקליד = איזו אצבע: 1 אגודל · 2 אצבע · 3 אמה · 4 קמיצה · 5 זרת</p>
@@ -192,7 +201,10 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
     <button class="btn small" data-v="1">🙂 אמצעי</button>
     <button class="btn small" data-v="2">🐦 גבוה</button>
   </div>
-  <div class="piano" id="piano"></div>
+  <div class="dock">
+    <div class="tape" id="tape" hidden><div class="tapeIn" id="tapeIn"></div><div class="playhead"></div></div>
+    <div class="piano" id="piano"></div>
+  </div>
   <p class="tip">במחשב: A S D F G H J K לקלידים הלבנים, W E T Y U לשחורים (באוקטבה האמצעית)</p>
 </div>
 
@@ -499,43 +511,33 @@ function hwGuide(){
   const P=HW[hwP],bar=s.t<P.pickup?'פתיחה':`תיבה ${Math.floor((s.t-P.pickup)/4)+1} מתוך ${P.bars}`;
   $('hwMsg').textContent=bar+(s.notes.length>1?' · ללחוץ ביחד!':'');
 }
-/* ---------- full sheet music (VexFlow) ---------- */
-let showScore=ls('score')!=='0',scoreLine=-1;
-const DUR={q:1,h:2,hd:3,w:4};
+/* ---------- sheet music (VexFlow): page view + moving tape above the keys ---------- */
+let showScore=ls('score')==='1',showTape=ls('tape')!=='0',scoreLine=-1;
+const DUR={q:1,h:2,hd:3,w:4},KEYACC={G:{f:1},D:{f:1,c:1},F:{b:-1},C:{}};
+const LETTER={c:0,d:2,e:4,f:5,g:7,a:9,b:11};
+function keyMidi(k,key){const[l,o]=k.split('/');return 12*(+o+1)+LETTER[l]+((KEYACC[key]||{})[l]||0)}
 function scoreCur(){return si<steps.length?steps[si].t:1e9}
-function renderScore(curT){
-  const box=$('sbox'),sec=$('score'),P=HW[hwP],S=P.score;
-  sec.hidden=!(mode==='hw'&&showScore&&S);$('hwScore').classList.toggle('on',showScore);
-  document.querySelector('.staff').style.display=(mode==='hw'&&showScore&&S)?'none':'';
-  if(sec.hidden)return;
-  $('sTitle').textContent=P.n;
-  if(!window.Vex||!Vex.Flow){box.innerHTML='<div class="smsg">טוען תווים…</div>';return}
-  const VF=Vex.Flow,W=box.clientWidth;if(W<50)return;
-  const big=sec.classList.contains('full'),n=S.m.length,SYS=big?232:250;
-  let sc=W>=900?1.3:W>=600?1.12:1,per;
-  if(big){const H=box.clientHeight-6;let best=0;
-    for(let p=1;p<=n;p++){const nl=Math.ceil(n/p),s2=Math.min(W/(100+p*150),H/(nl*SYS+10),1.7);if(s2>best+.001){best=s2;per=p}}
-    sc=best;}
-  const w=W/sc;if(!big)per=w<420?2:w<700?3:4;
-  const nl=Math.ceil(S.m.length/per),pl=Math.ceil(S.m.length/nl),lines=[];for(let i=0;i<S.m.length;i+=pl)lines.push(S.m.slice(i,i+pl).map((m,j)=>i+j));
-  const GAP=95,TOP=34;
+/* draws S into box; lines = measure ids per line; mwFn(mi,j,li) gives a measure width; returns positions for scrolling and clicking */
+function drawSheet(box,S,lines,W,sc,SYS,curT,mwFn){
+  const VF=Vex.Flow,GAP=95,TOP=34;
   box.innerHTML='';
-  const ren=new VF.Renderer(box,VF.Renderer.Backends.SVG);ren.resize(W,Math.ceil(lines.length*SYS*sc)+10);
+  let totalW=W;if(lines.length===1){totalW=5;lines[0].forEach((mi,j)=>totalW+=mwFn(mi,j,0));totalW=Math.ceil((totalW+10)*sc)}
+  const ren=new VF.Renderer(box,VF.Renderer.Backends.SVG);ren.resize(totalW,Math.ceil(lines.length*SYS*sc)+10);
   const ctx=ren.getContext();ctx.scale(sc,sc);
   const INK='#1b1b1b',NOW='#ff2f6d',DONE='#9a93a8';
   const hand=hwHand,live=st=>hand==='b'||(hand==='r'?st===0:st===1);
-  const seq=[[],[]],t=[0,0],prevTie=[null,null];let curLine=-1;
+  const seq=[[],[]],t=[0,0],prevTie=[null,null],out={curLine:-1,nowX:null,hit:[],sc,SYS,TOP,GAP,lastX:0};
   lines.forEach((ids,li)=>{
-    const y=li*SYS+TOP,weights=ids.map(i=>.55+.45*((S.m[i].beats||4)/4)),first=li===0?95:70;
-    const ws=weights.reduce((a,b)=>a+b,0),avail=w-10-first;let x=5;
+    const y=li*SYS+TOP;let x=5;
     ids.forEach((mi,j)=>{
-      const M=S.m[mi],mw=avail*weights[j]/ws+(j===0?first:0),beats=M.beats||4;
+      const M=S.m[mi],mw=mwFn(mi,j,li),beats=M.beats||4;
       const st=[new VF.Stave(x,y,mw),new VF.Stave(x,y+GAP,mw)];
       st.forEach((s,k)=>{if(j===0){s.addClef(S.clefs[k]).addKeySignature(S.key);if(li===0)s.addTimeSignature(S.time)}
         if(mi===S.m.length-1)s.setEndBarType(VF.Barline.type.END)});
       const nx=Math.max(st[0].getNoteStartX(),st[1].getNoteStartX());st.forEach(s=>{s.setNoteStartX(nx);s.setContext(ctx).draw()});
       if(j===0){new VF.StaveConnector(st[0],st[1]).setType('brace').setContext(ctx).draw();new VF.StaveConnector(st[0],st[1]).setType('singleLeft').setContext(ctx).draw()}
       new VF.StaveConnector(st[0],st[1]).setType(mi===S.m.length-1?'boldDoubleRight':'singleRight').setContext(ctx).draw();
+      const made=[];
       const voices=[M.rh,M.lh].map((arr,k)=>{
         const notes=arr.map(n=>{
           const rest=n.k==='r',keys=rest?[S.clefs[k]==='bass'?'d/3':'b/4']:[].concat(n.k);
@@ -547,15 +549,18 @@ function renderScore(curT){
           /* a note continued by a tie is held, not struck */
           const held=!rest&&prevTie[k]&&keys.every(q=>prevTie[k].includes(q));
           const on=t[k];t[k]+=DUR[n.d];
-          if(!rest&&!held&&live(k)){const c=on===curT?NOW:on<curT?DONE:INK;sn.setStyle({fillStyle:c,strokeStyle:c});if(on===curT&&curLine<0)curLine=li}
+          if(!rest&&!held&&live(k)){const c=on===curT?NOW:on<curT?DONE:INK;sn.setStyle({fillStyle:c,strokeStyle:c});if(on===curT&&out.curLine<0)out.curLine=li}
           else if(!rest&&held&&live(k)&&on<curT)sn.setStyle({fillStyle:DONE,strokeStyle:DONE});
           seq[k].push({sn,keys,tie:!!n.tie,li});prevTie[k]=n.tie?keys:null;
+          made.push({sn,k,li,on,rest,keys,fs});
           return sn;
         });
         return new VF.Voice({num_beats:beats,beat_value:4}).setMode(VF.Voice.Mode.SOFT).addTickables(notes);
       });
       new VF.Formatter().joinVoices([voices[0]]).joinVoices([voices[1]]).format(voices,mw-(nx-x)-14);
       voices.forEach((v,k)=>v.draw(ctx,st[k]));
+      made.forEach(o=>{const nx2=o.sn.getAbsoluteX()+6;if(!o.rest)out.hit.push({x:nx2,k:o.k,li:o.li,keys:o.keys,fs:o.fs});
+        if(o.on===curT&&!o.rest&&out.nowX==null)out.nowX=nx2;out.lastX=Math.max(out.lastX,nx2)});
       x+=mw;
     });
   });
@@ -566,10 +571,65 @@ function renderScore(curT){
     if(a.li===b.li)new VF.StaveTie({first_note:a.sn,last_note:b.sn,first_indices:fi,last_indices:la}).setContext(ctx).draw();
     else{new VF.StaveTie({first_note:a.sn,last_note:null,first_indices:fi,last_indices:fi}).setContext(ctx).draw();new VF.StaveTie({first_note:null,last_note:b.sn,first_indices:la,last_indices:la}).setContext(ctx).draw()}
   }));
-  if(curLine>=0&&curLine!==scoreLine&&box.scrollHeight>box.clientHeight+4)box.scrollTop=Math.max(0,(curLine*SYS)*sc-8);
-  scoreLine=curLine;
+  box._hit=out;
+  return out;
 }
-let scoreRO=new ResizeObserver(()=>{if(mode==='hw')renderScore(scoreCur())});scoreRO.observe($('sbox'));
+/* clicking a note in the sheet or the tape lights up its key(s) */
+let markT=null;
+function sheetClick(e){
+  const box=e.currentTarget,H=box._hit,svg=box.querySelector('svg');if(!H||!svg)return;
+  const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/H.sc,y=(e.clientY-r.top)/H.sc;
+  const li=Math.floor(y/H.SYS),ly=y-li*H.SYS,k=ly<H.TOP+H.GAP-12?0:1;
+  let best=null,bd=40;H.hit.forEach(o=>{if(o.li!==li||o.k!==k)return;const d=Math.abs(o.x-x);if(d<bd){bd=d;best=o}});
+  if(!best)return;
+  const key=HW[hwP].score.key,ms=best.keys.map(q=>keyMidi(q,key)),map={};
+  ms.forEach((m,i)=>{map[m]=best.fs[i]??'';tone(m,0,1,.26)});
+  glowSet(map);ms.forEach(m=>flash(BTN[m]));
+  const names=ms.map(m=>{const kk=byM[m];return kk?(kk.black?kk.sharp:kk.name):''}).join(' + ');
+  const fz=best.fs.filter(f=>f!=null).join('+');
+  $('hwMsg').textContent=`👆 הקליד: ${names}`+(fz?` · אצבע ${fz}`:'');
+  clearTimeout(markT);markT=setTimeout(()=>{if(mode==='hw')hwGuide()},2200);
+}
+['sbox','tapeIn'].forEach(id=>$(id).addEventListener('click',sheetClick));
+function renderPage(curT){
+  const box=$('sbox'),sec=$('score'),P=HW[hwP],S=P.score;
+  sec.hidden=!(mode==='hw'&&showScore&&S);
+  if(sec.hidden)return;
+  $('sTitle').textContent=P.n;
+  if(!window.Vex||!Vex.Flow){box.innerHTML='<div class="smsg">טוען תווים…</div>';return}
+  const W=box.clientWidth;if(W<50)return;
+  const big=sec.classList.contains('full'),n=S.m.length,SYS=big?232:250;
+  let sc=W>=900?1.3:W>=600?1.12:1,per;
+  if(big){const H=box.clientHeight-6;let best=0;
+    for(let p=1;p<=n;p++){const nl=Math.ceil(n/p),s2=Math.min(W/(100+p*150),H/(nl*SYS+10),1.7);if(s2>best+.001){best=s2;per=p}}
+    sc=best;}
+  const w=W/sc;if(!big)per=w<420?2:w<700?3:4;
+  const nl=Math.ceil(n/per),pl=Math.ceil(n/nl),lines=[];for(let i=0;i<n;i+=pl)lines.push(S.m.slice(i,i+pl).map((m,j)=>i+j));
+  const weightsOf=ids=>ids.map(i=>.55+.45*((S.m[i].beats||4)/4));
+  const out=drawSheet(box,S,lines,W,sc,SYS,curT,(mi,j,li)=>{const ids=lines[li],ws=weightsOf(ids),sum=ws.reduce((a,b)=>a+b,0),first=li===0?95:70;return (w-10-first)*ws[j]/sum+(j===0?first:0)});
+  if(out.curLine>=0&&out.curLine!==scoreLine&&box.scrollHeight>box.clientHeight+4)box.scrollTop=Math.max(0,(out.curLine*SYS)*sc-8);
+  scoreLine=out.curLine;
+}
+/* the tape: whole piece on one line; the next note to play sits on the fixed line at the left */
+function renderTape(curT){
+  const tape=$('tape'),inner=$('tapeIn'),P=HW[hwP],S=P.score;
+  tape.hidden=!(mode==='hw'&&showTape&&S);
+  if(tape.hidden)return;
+  if(!window.Vex||!Vex.Flow){inner.innerHTML='<div class="smsg">טוען תווים…</div>';return}
+  const W=tape.clientWidth,H=tape.clientHeight;if(W<50||H<50)return;
+  const SYS=250,sc=Math.min(H/(SYS+14),1.35),BW=W>=900?80:66;
+  const ids=S.m.map((m,i)=>i);
+  const out=drawSheet(inner,S,[ids],W,sc,SYS,curT,(mi,j)=>(S.m[mi].beats||4)*BW+(j===0?105:12));
+  const head=Math.round(W*.2),x=(out.nowX??out.lastX)*sc;
+  inner.style.transform=`translateX(${Math.round(head-x)}px)`;
+}
+function renderScore(curT){
+  const P=HW[hwP],S=P.score;
+  $('hwScore').classList.toggle('on',showScore);$('hwTape').classList.toggle('on',showTape);
+  const ns=mode==='hw'&&(showScore||showTape)&&S;document.querySelector('.staff').style.display=ns?'none':'';$('stage').classList.toggle('nostaff',!!ns);
+  renderPage(curT);renderTape(curT);
+}
+let scoreRO=new ResizeObserver(()=>{if(mode==='hw')renderScore(scoreCur())});scoreRO.observe($('sbox'));scoreRO.observe($('tape'));
 window.addEventListener('load',()=>{if(mode==='hw')renderScore(scoreCur())});
 function hwStart(){stopTimers();scoreLine=-1;hwBuild();hwPaint();hwSeq();hwGuide()}
 function hwAns(m){
@@ -603,6 +663,7 @@ $('sFull').onclick=()=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('score').classList.contains('full'))setFull(false)});
 $('sPlay').onclick=()=>$('hwListen').click();
 $('hwScore').onclick=()=>{showScore=!showScore;ls('score',showScore?'1':'0');renderScore(scoreCur())};
+$('hwTape').onclick=()=>{showTape=!showTape;ls('tape',showTape?'1':'0');renderScore(scoreCur())};
 $('hwListen').onclick=()=>plToggle(['hw',hwP,hwHand,hwSlow].join(),'hwListen',()=>{
   const p=HW[hwP],mp=new Map();
   hwEvents().forEach(e=>{const g=mp.get(e.t)||{t:e.t,notes:[]};e.notes.forEach(o=>g.notes.push({m:o.m,b:e.b}));mp.set(e.t,g)});
@@ -668,7 +729,7 @@ function setMode(m){
   mode=m;stopTimers();clearGlow();busy=false;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
   ['play','quiz','song','hw'].forEach(k=>$('p-'+k).hidden=k!==m);
-  if(m!=='hw'){if($('score').classList.contains('full'))setFull(false);$('score').hidden=true;document.querySelector('.staff').style.display=''}
+  if(m!=='hw'){if($('score').classList.contains('full'))setFull(false);$('score').hidden=true;$('tape').hidden=true;$('stage').classList.remove('nostaff');document.querySelector('.staff').style.display=''}
   layout();
   if(m==='play'){staff(null);$('playName').textContent='🎶';$('playName').style.color='';$('playSub').textContent='לחץ על קליד ותראה איפה התו גר!'}
   if(m==='quiz'){target=null;paintLevels();newQ()}
