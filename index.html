@@ -94,6 +94,9 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .sbox{overflow-y:auto;direction:ltr;scroll-behavior:smooth}
 .sbox svg{display:block}
 .smsg{padding:20px;text-align:center;font-weight:700}
+.wk.hok{background:#b6f2be!important;transform:translateY(4px);box-shadow:0 2px 0 #6fc47c}
+.wk.hno{background:#ffd2ad!important;transform:translateY(4px);box-shadow:0 2px 0 #e9a46c}
+.bk.hok{background:#2fa84f!important;transform:translateY(3px)}.bk.hno{background:#f4801f!important;transform:translateY(3px)}
 .shake{animation:shake .35s}
 @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 .pop{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:9}
@@ -724,19 +727,22 @@ function salience(mag){
     let v=f1+.6*f2+.4*at(3*f)+.3*at(4*f);v*=.4+.6*Math.min(1,f1/(f2+1e-9));S[m]=v;if(v>mx)mx=v}
   return{S,mx};
 }
+/* what the mic heard is shown on the on-screen keyboard: green = the right key, orange = another key */
+const hT={};
+function markH(m,ok){const b=BTN[m];if(!b)return;showKey(m);b.classList.remove('hok','hno');void b.offsetWidth;b.classList.add(ok?'hok':'hno');clearTimeout(hT[m]);hT[m]=setTimeout(()=>b.classList.remove('hok','hno'),750)}
 function heard(mag){
   const{S,mx}=salience(mag);if(!mx)return;
   let best=LO;for(const m in S)if(S[m]>S[best])best=+m;
   const has=m=>S[m]>=.45*mx||[m-12,m+12].some(x=>S[x]>=.8*mx)||best%12===m%12;
   const k=byM[best],nm=k.black?k.sharp:k.name;$('micHeard').textContent='🎤 שמעתי: '+nm;
-  if(mode==='play'){flash(BTN[best]);press(best);return}
-  if(mode==='quiz'){if(!target)return;const t=target.m;if(best%12===t%12){flash(BTN[t]);press(t)}else{flash(BTN[best]);press(best)}return}
-  if(mode==='song'){const q=SONGS[song].q;if(pos>=q.length)return;const e=q[pos];if(has(e)){flash(BTN[e]);press(e)}else $('sMsg').textContent=`שמעתי ${nm} — נסה את הקליד הזוהר`;return}
-  if(mode==='hw'){if(si>=steps.length)return;const st=steps[si],ok=st.notes.filter(o=>!got.has(o.m)&&has(o.m));
+  if(mode==='play'){markH(best,true);press(best);return}
+  if(mode==='quiz'){if(!target)return;const t=target.m;if(best%12===t%12){markH(t,true);press(t)}else{markH(best,false);press(best)}return}
+  if(mode==='song'){const q=SONGS[song].q;if(pos>=q.length)return;const e=q[pos];if(has(e)){markH(e,true);press(e)}else{markH(best,false);$('sMsg').textContent=`שמעתי ${nm} — נסה את הקליד הזוהר`}return}
+  if(mode==='hw'){if(si>=steps.length){markH(best,true);return}const st=steps[si],ok=st.notes.filter(o=>!got.has(o.m)&&has(o.m));
     /* chords are hard to hear fully through a phone mic: half the notes (rounded up) is enough */
     const need=st.notes.length>1?Math.ceil(st.notes.length/2):1,done=st.notes.filter(o=>got.has(o.m)).length;
-    if(ok.length&&ok.length+done>=need)st.notes.filter(o=>!got.has(o.m)).forEach(o=>{flash(BTN[o.m]);press(o.m)});
-    else if(ok.length)ok.forEach(o=>{flash(BTN[o.m]);press(o.m)});else $('hwMsg').textContent=`שמעתי ${nm} — נסה את הקליד עם המספר`}
+    if(ok.length&&ok.length+done>=need)st.notes.filter(o=>!got.has(o.m)).forEach(o=>{markH(o.m,true);press(o.m)});
+    else if(ok.length)ok.forEach(o=>{markH(o.m,true);press(o.m)});else{markH(best,false);$('hwMsg').textContent=`שמעתי ${nm} — נסה את הקליד עם המספר`}}
 }
 $('micBtn').onclick=()=>mic?micStop():micStart();
 $('micStop').onclick=micStop;
@@ -757,7 +763,7 @@ function setMode(m){
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){au();setMode(b.dataset.m)}});
 
 /* on the GitHub site: if a newer version was published, reload it (phones keep an old copy for a while) */
-const APP_V='2026-12-05-4';
+const APP_V='2026-12-05-5';
 if(location.hostname.endsWith('github.io')){
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_V='([^']+)'/);
