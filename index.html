@@ -592,9 +592,15 @@ function sheetClickAt(box,cx,cy){
   const li=Math.floor(y/H.SYS),ly=y-li*H.SYS,k=ly<H.TOP+H.GAP-12?0:1;
   let best=null,bd=40;H.hit.forEach(o=>{if(o.li!==li||o.k!==k)return;const d=Math.abs(o.x-x);if(d<bd){bd=d;best=o}});
   if(!best)return;
-  const key=HW[hwP].score.key;best.keys.forEach(q=>tone(keyMidi(q,key),0,1,.26));
-  jumpTo(best.on);
+  /* tapping a note only shows which key it is (and plays it); the practice moves on only when the note is actually played */
+  const key=HW[hwP].score.key,ms=best.keys.map(q=>keyMidi(q,key)),map={};
+  ms.forEach((m,i)=>{map[m]=best.fs[i]??'';tone(m,0,1,.26)});
+  clearTimeout(nextT);glowSet(map);
+  const names=ms.map(m=>{const kk=byM[m];return kk?(kk.black?kk.sharp:kk.name):''}).join(' + '),fz=best.fs.filter(f=>f!=null).join('+');
+  $('hwMsg').textContent=`👆 התו הזה הוא ${names}`+(fz?` · אצבע ${fz}`:'');
+  clearTimeout(hintT);hintT=setTimeout(()=>{if(mode==='hw')hwGuide()},2500);
 }
+let hintT=null;
 $('sbox').addEventListener('click',e=>sheetClickAt(e.currentTarget,e.clientX,e.clientY));
 /* dragging the tape browses the piece; a tap (no drag) jumps to the tapped note; playing the next note brings the tape back */
 {
@@ -790,7 +796,7 @@ function setMode(m){
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){au();setMode(b.dataset.m)}});
 
 /* on the GitHub site: if a newer version was published, reload it (phones keep an old copy for a while) */
-const APP_V='2026-12-05-6';
+const APP_V='2026-12-05-7';
 if(location.hostname.endsWith('github.io')){
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_V='([^']+)'/);
