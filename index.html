@@ -56,7 +56,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .stage.nostaff{grid-template-columns:minmax(0,1fr)}
 .piano{direction:ltr;height:clamp(180px,36vh,290px);display:flex;gap:2px;padding-bottom:6px;padding-inline:max(4px,env(safe-area-inset-left))}
 .tape{position:relative;height:clamp(150px,24vh,230px);background:#fffdf7;overflow:hidden;border-top:3px solid rgba(0,0,0,.12);border-bottom:3px solid rgba(0,0,0,.12);margin-bottom:4px}
-.tape[hidden]{display:none}
+.tape[hidden]{display:none}.tape{touch-action:pan-y;user-select:none}
 .tapeIn{position:absolute;top:0;left:0;height:100%;transition:transform .45s cubic-bezier(.3,.7,.3,1);will-change:transform;cursor:pointer}
 .tapeIn svg{display:block}
 .playhead{position:absolute;top:0;bottom:0;left:20%;width:4px;margin-left:-2px;background:#ff2f6d;opacity:.55;pointer-events:none;border-radius:2px}
@@ -559,7 +559,7 @@ function drawSheet(box,S,lines,W,sc,SYS,curT,mwFn){
       });
       new VF.Formatter().joinVoices([voices[0]]).joinVoices([voices[1]]).format(voices,mw-(nx-x)-14);
       voices.forEach((v,k)=>v.draw(ctx,st[k]));
-      made.forEach(o=>{const nx2=o.sn.getAbsoluteX()+6;if(!o.rest)out.hit.push({x:nx2,k:o.k,li:o.li,keys:o.keys,fs:o.fs});
+      made.forEach(o=>{const nx2=o.sn.getAbsoluteX()+6;if(!o.rest)out.hit.push({x:nx2,k:o.k,li:o.li,keys:o.keys,fs:o.fs,on:o.on});
         if(o.on===curT&&!o.rest&&out.nowX==null)out.nowX=nx2;out.lastX=Math.max(out.lastX,nx2)});
       x+=mw;
     });
@@ -574,23 +574,36 @@ function drawSheet(box,S,lines,W,sc,SYS,curT,mwFn){
   box._hit=out;
   return out;
 }
-/* clicking a note in the sheet or the tape lights up its key(s) */
-let markT=null;
-function sheetClick(e){
-  const box=e.currentTarget,H=box._hit,svg=box.querySelector('svg');if(!H||!svg)return;
-  const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/H.sc,y=(e.clientY-r.top)/H.sc;
+/* tapping a note in the sheet or the tape moves the practice to that note */
+function jumpTo(on){
+  if(mode!=='hw'||!steps.length)return;stopTimers();
+  let i=steps.findIndex(st=>st.t>=on);if(i<0)i=steps.length-1;
+  si=i;got.clear();busy=false;hwSeq();hwGuide();
+  const P=HW[hwP],st=steps[si];
+  $('hwMsg').textContent=(st.t<P.pickup?'פתיחה':`תיבה ${Math.floor((st.t-P.pickup)/4)+1} מתוך ${P.bars}`)+' · ממשיכים מכאן 👇';
+}
+function sheetClickAt(box,cx,cy){
+  const H=box._hit,svg=box.querySelector('svg');if(!H||!svg)return;
+  const r=svg.getBoundingClientRect(),x=(cx-r.left)/H.sc,y=(cy-r.top)/H.sc;
   const li=Math.floor(y/H.SYS),ly=y-li*H.SYS,k=ly<H.TOP+H.GAP-12?0:1;
   let best=null,bd=40;H.hit.forEach(o=>{if(o.li!==li||o.k!==k)return;const d=Math.abs(o.x-x);if(d<bd){bd=d;best=o}});
   if(!best)return;
-  const key=HW[hwP].score.key,ms=best.keys.map(q=>keyMidi(q,key)),map={};
-  ms.forEach((m,i)=>{map[m]=best.fs[i]??'';tone(m,0,1,.26)});
-  glowSet(map);ms.forEach(m=>flash(BTN[m]));
-  const names=ms.map(m=>{const kk=byM[m];return kk?(kk.black?kk.sharp:kk.name):''}).join(' + ');
-  const fz=best.fs.filter(f=>f!=null).join('+');
-  $('hwMsg').textContent=`👆 הקליד: ${names}`+(fz?` · אצבע ${fz}`:'');
-  clearTimeout(markT);markT=setTimeout(()=>{if(mode==='hw')hwGuide()},2200);
+  const key=HW[hwP].score.key;best.keys.forEach(q=>tone(keyMidi(q,key),0,1,.26));
+  jumpTo(best.on);
 }
-['sbox','tapeIn'].forEach(id=>$(id).addEventListener('click',sheetClick));
+$('sbox').addEventListener('click',e=>sheetClickAt(e.currentTarget,e.clientX,e.clientY));
+/* dragging the tape browses the piece; a tap (no drag) jumps to the tapped note; playing the next note brings the tape back */
+{
+  const tapeEl=$('tape'),inner=$('tapeIn');let drag=null;
+  tapeEl.addEventListener('pointerdown',e=>{if(!inner.querySelector('svg'))return;const m=/translateX\((-?\d+)px\)/.exec(inner.style.transform);
+    drag={id:e.pointerId,x0:e.clientX,t0:m?+m[1]:0,moved:false};try{tapeEl.setPointerCapture(e.pointerId)}catch(err){}});
+  tapeEl.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const dx=e.clientX-drag.x0;if(!drag.moved&&Math.abs(dx)<8)return;
+    drag.moved=true;inner.style.transition='none';const H=inner._hit,W=tapeEl.clientWidth,head=W*.2;
+    const min=Math.round(head-(H?H.lastX*H.sc:0)-40),max=Math.round(head+60);
+    inner.style.transform=`translateX(${Math.max(min,Math.min(max,drag.t0+dx))}px)`});
+  tapeEl.addEventListener('pointerup',e=>{if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;inner.style.transition='';if(!d.moved)sheetClickAt(inner,e.clientX,e.clientY)});
+  tapeEl.addEventListener('pointercancel',()=>{drag=null;inner.style.transition=''});
+}
 function renderPage(curT){
   const box=$('sbox'),sec=$('score'),P=HW[hwP],S=P.score;
   sec.hidden=!(mode==='hw'&&showScore&&S);
@@ -664,9 +677,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('score').classLis
 $('sPlay').onclick=()=>$('hwListen').click();
 $('hwScore').onclick=()=>{showScore=!showScore;ls('score',showScore?'1':'0');renderScore(scoreCur())};
 $('hwTape').onclick=()=>{showTape=!showTape;ls('tape',showTape?'1':'0');renderScore(scoreCur())};
-$('hwListen').onclick=()=>plToggle(['hw',hwP,hwHand,hwSlow].join(),'hwListen',()=>{
-  const p=HW[hwP],mp=new Map();
-  hwEvents().forEach(e=>{const g=mp.get(e.t)||{t:e.t,notes:[]};e.notes.forEach(o=>g.notes.push({m:o.m,b:e.b}));mp.set(e.t,g)});
+$('hwListen').onclick=()=>plToggle(['hw',hwP,hwHand,hwSlow,si<steps.length?steps[si].t:0].join(),'hwListen',()=>{
+  const p=HW[hwP],mp=new Map(),from=si<steps.length?steps[si].t:0;
+  hwEvents().filter(e=>e.t>=from).forEach(e=>{const g=mp.get(e.t)||{t:e.t,notes:[]};e.notes.forEach(o=>g.notes.push({m:o.m,b:e.b}));mp.set(e.t,g)});
   return{spb:60/(hwSlow?p.bpm[0]:p.bpm[1]),onEnd:hwGuide,ev:[...mp.values()].sort((a,b)=>a.t-b.t)};
 });
 
@@ -739,7 +752,7 @@ function setMode(m){
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){au();setMode(b.dataset.m)}});
 
 /* on the GitHub site: if a newer version was published, reload it (phones keep an old copy for a while) */
-const APP_V='2026-12-05-1';
+const APP_V='2026-12-05-2';
 if(location.hostname.endsWith('github.io')){
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_V='([^']+)'/);
