@@ -75,6 +75,12 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .fing small{display:block;font-size:15px;font-weight:700;opacity:.75}
 .score{background:#fffdf7;color:#1b1b1b;border-radius:20px;box-shadow:0 5px 0 rgba(0,0,0,.15);padding:8px 6px 4px}
 .score[hidden]{display:none}
+.score.full{position:fixed;inset:0;z-index:50;border-radius:0;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left));display:flex;flex-direction:column}
+.score.full .sbox{max-height:none;flex:1}
+.sbtns{display:flex;gap:6px;align-items:center}
+.sbtn{min-height:44px;min-width:44px;padding:4px 12px;border-radius:14px;background:#ffe066;color:#2a1a40;font-size:16px;box-shadow:0 3px 0 rgba(0,0,0,.15)}
+.score:not(.full) #sPlay{display:none}
+.sbtn{white-space:nowrap}@media(max-width:600px){.shead small{display:none}}
 .shead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 10px 4px;font-weight:900;font-size:18px}
 .shead small{font-weight:500;font-size:14px;opacity:.7}
 .sbox{max-height:min(62vh,640px);overflow-y:auto;direction:ltr;scroll-behavior:smooth}
@@ -176,7 +182,8 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
   </section>
 
   <section class="score" id="score" hidden>
-    <div class="shead"><span id="sTitle"></span><small>הצבע הוורוד = מה לנגן עכשיו</small></div>
+    <div class="shead"><span id="sTitle"></span><small>הצבע הוורוד = מה לנגן עכשיו</small>
+      <span class="sbtns"><button class="sbtn" id="sPlay">▶ הקשב</button><button class="sbtn" id="sFull" aria-label="מסך מלא">⛶ מסך מלא</button></span></div>
     <div class="sbox" id="sbox"></div>
   </section>
 
@@ -390,6 +397,7 @@ let PL=null;
 function plLabel(){
   ['listen','hwListen'].forEach(id=>$(id).textContent='▶ הקשב');
   if(PL)$(PL.btn).textContent=PL.playing?'⏸ עצור':'▶ המשך';
+  $('sPlay').textContent=$('hwListen').textContent;
 }
 function plSilence(){if(!PL)return;PL.tids.forEach(clearTimeout);PL.tids=[];PL.live.forEach(x=>{noteOff(x.v);if(x.b)x.b.classList.remove('down')});PL.live=[]}
 function plStep(){
@@ -503,7 +511,7 @@ function renderScore(curT){
   $('sTitle').textContent=P.n;
   if(!window.Vex||!Vex.Flow){box.innerHTML='<div class="smsg">טוען תווים…</div>';return}
   const VF=Vex.Flow,W=box.clientWidth;if(W<50)return;
-  const sc=W>=900?1.3:W>=600?1.12:1,w=W/sc;
+  const big=sec.classList.contains('full'),sc=(W>=900?1.3:W>=600?1.12:1)*(big?1.15:1),w=W/sc;
   const per=w<420?2:w<700?3:4;
   const nl=Math.ceil(S.m.length/per),pl=Math.ceil(S.m.length/nl),lines=[];for(let i=0;i<S.m.length;i+=pl)lines.push(S.m.slice(i,i+pl).map((m,j)=>i+j));
   const SYS=250,GAP=95,TOP=34;
@@ -577,6 +585,19 @@ $('hwPieces').addEventListener('click',e=>{const b=e.target.closest('button');if
 $('hwHands').addEventListener('click',e=>{const b=e.target.closest('button');if(b){hwHand=b.dataset.h;ls('hwHand',hwHand);hwStart()}});
 $('hwSpeed').onclick=()=>{stopTimers();hwSlow=!hwSlow;hwPaint()};
 $('hwRestart').onclick=hwStart;
+/* full screen sheet: real fullscreen where the browser allows it, otherwise the sheet covers the page */
+function setFull(on){
+  const sec=$('score');sec.classList.toggle('full',on);$('sFull').textContent=on?'✕ סגור':'⛶ מסך מלא';
+  document.body.style.overflow=on?'hidden':'';scoreLine=-1;renderScore(scoreCur());
+}
+$('sFull').onclick=()=>{
+  const sec=$('score'),on=!sec.classList.contains('full'),d=document;
+  if(on){setFull(true);try{const r=sec.requestFullscreen||sec.webkitRequestFullscreen;if(r){const p=r.call(sec);if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
+  else{try{if(d.fullscreenElement||d.webkitFullscreenElement)(d.exitFullscreen||d.webkitExitFullscreen).call(d)}catch(e){}setFull(false)}
+};
+['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>{if(!(document.fullscreenElement||document.webkitFullscreenElement)&&$('score').classList.contains('full'))setFull(false)}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('score').classList.contains('full'))setFull(false)});
+$('sPlay').onclick=()=>$('hwListen').click();
 $('hwScore').onclick=()=>{showScore=!showScore;ls('score',showScore?'1':'0');renderScore(scoreCur())};
 $('hwListen').onclick=()=>plToggle(['hw',hwP,hwHand,hwSlow].join(),'hwListen',()=>{
   const p=HW[hwP],mp=new Map();
@@ -643,7 +664,7 @@ function setMode(m){
   mode=m;stopTimers();clearGlow();busy=false;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
   ['play','quiz','song','hw'].forEach(k=>$('p-'+k).hidden=k!==m);
-  if(m!=='hw'){$('score').hidden=true;document.querySelector('.staff').style.display=''}
+  if(m!=='hw'){if($('score').classList.contains('full'))setFull(false);$('score').hidden=true;document.querySelector('.staff').style.display=''}
   layout();
   if(m==='play'){staff(null);$('playName').textContent='🎶';$('playName').style.color='';$('playSub').textContent='לחץ על קליד ותראה איפה התו גר!'}
   if(m==='quiz'){target=null;paintLevels();newQ()}
