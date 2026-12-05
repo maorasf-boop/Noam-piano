@@ -717,8 +717,36 @@ function loop(){
   if(!mic.pending&&!self&&r>SENS[sens][0]&&r>lo*2.1&&now-mic.last>.16){mic.last=now;mic.pending={t:now,acc:null,n:0}}
   const p=mic.pending;
   if(p){const dt=now-p.t;
-    if(dt>.05){an.getFloatFrequencyData(mic.fd);if(!p.acc)p.acc=new Float32Array(mic.fd.length);for(let i=0;i<mic.fd.length;i++)p.acc[i]+=10**(mic.fd[i]/20);p.n++}
-    if(dt>.16){mic.pending=null;if(p.n&&!self)heard(p.acc)}}
+    /* three listening windows after the attack: early, main, and a later one to check the note is still the same steady pitch */
+    const w=dt>.05&&dt<=.11?'e':dt>.11&&dt<=.18?'l':dt>.22&&dt<=.32?'z':null;
+    if(w){an.getFloatFrequencyData(mic.fd);if(!p[w])p[w]=new Float32Array(mic.fd.length);const A=p[w];for(let i=0;i<mic.fd.length;i++)A[i]+=10**(mic.fd[i]/20)}
+    if(dt<=.08)p.pk=Math.max(p.pk||0,r);else if(dt>=.25&&dt<=.33){p.ls=(p.ls||0)+r;p.ln=(p.ln||0)+1}
+    if(self)p.self=true;
+    if(dt>.34){mic.pending=null;if(!p.self&&p.e&&p.l&&p.z)judge(p)}}
+}
+/* is it a piano note? piano: steady pitch, in tune with the keys, clearly harmonic, and fading. speech: gliding, off the keys */
+let tuneOff=0;
+function centsOff(mag,m){const bw=ac.sampleRate/mic.an.fftSize,f=440*2**((m-69)/12);let sw=0,sc=0;
+  for(let h=1;h<=4;h++){const i=Math.round(h*f/bw);let j=i-2;for(let q=i-2;q<=i+2;q++)if(mag[q]>mag[j])j=q;
+    const a=mag[j-1],b=mag[j],c=mag[j+1],den=a-2*b+c;let d=den?.5*(a-c)/den:0;d=Math.max(-.5,Math.min(.5,d));
+    sc+=1200*Math.log2(((j+d)*bw/h)/f)*b;sw+=b}
+  return sw?sc/sw:999}
+function harmRatio(mag,m){const bw=ac.sampleRate/mic.an.fftSize,f=440*2**((m-69)/12);let band=0,hs=0;
+  for(let i=Math.floor(70/bw);i<Math.floor(4000/bw);i++)band+=mag[i];
+  for(let h=1;h<=6&&h*f<4000;h++){const i=Math.round(h*f/bw);hs+=mag[i-1]+mag[i]+mag[i+1]}
+  return hs/(band+1e-12)}
+function bestOf(S){let b=LO;for(const m in S)if(S[m]>S[b])b=+m;return b}
+function judge(p){
+  const E=salience(p.e),L=salience(p.l),Z=salience(p.z);if(!L.mx)return;
+  const be=bestOf(E.S),bl=bestOf(L.S),bz=bestOf(Z.S);
+  const near=Math.abs(be-bl)<=1||be%12===bl%12;
+  const cl=centsOff(p.l,bl)-tuneOff,cz=centsOff(p.z,bl)-tuneOff;
+  const steady=bz%12===bl%12||Z.S[bl]>=.5*Z.mx;
+  const dec=p.ln?(p.ls/p.ln)/(p.pk||1e-9):0;
+  const piano=near&&Math.abs(cl)<=13&&Math.abs(cz)<=18&&steady&&harmRatio(p.l,bl)>=.15&&dec<=.8;
+  if(!piano)return;
+  tuneOff=Math.max(-40,Math.min(40,tuneOff*.85+.15*(cl+tuneOff)));   /* follows a slightly out-of-tune acoustic piano */
+  heard(L,bl);
 }
 function salience(mag){
   const bw=ac.sampleRate/mic.an.fftSize,S={};let mx=0;
@@ -730,9 +758,8 @@ function salience(mag){
 /* what the mic heard is shown on the on-screen keyboard: green = the right key, orange = another key */
 const hT={};
 function markH(m,ok){const b=BTN[m];if(!b)return;showKey(m);b.classList.remove('hok','hno');void b.offsetWidth;b.classList.add(ok?'hok':'hno');clearTimeout(hT[m]);hT[m]=setTimeout(()=>b.classList.remove('hok','hno'),750)}
-function heard(mag){
-  const{S,mx}=salience(mag);if(!mx)return;
-  let best=LO;for(const m in S)if(S[m]>S[best])best=+m;
+function heard(sal,best){
+  const{S,mx}=sal;
   const has=m=>S[m]>=.45*mx||[m-12,m+12].some(x=>S[x]>=.8*mx)||best%12===m%12;
   const k=byM[best],nm=k.black?k.sharp:k.name;$('micHeard').textContent='🎤 שמעתי: '+nm;
   if(mode==='play'){markH(best,true);press(best);return}
@@ -763,7 +790,7 @@ function setMode(m){
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){au();setMode(b.dataset.m)}});
 
 /* on the GitHub site: if a newer version was published, reload it (phones keep an old copy for a while) */
-const APP_V='2026-12-05-5';
+const APP_V='2026-12-05-6';
 if(location.hostname.endsWith('github.io')){
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_V='([^']+)'/);
