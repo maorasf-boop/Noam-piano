@@ -370,8 +370,8 @@ function press(m){
 
 /* ---------- rewards ---------- */
 function addStar(n){stars+=n;ls('stars',stars);const s=$('stars');s.textContent='⭐ '+stars;s.classList.add('bump');setTimeout(()=>s.classList.remove('bump'),250)}
-function cheer(t){
-  happy();
+function cheer(t,wait=1000){
+  setTimeout(happy,wait);
   const p=document.createElement('div');p.className='pop';p.innerHTML=`<div>${t}</div>`;document.body.appendChild(p);setTimeout(()=>p.remove(),1300);
   for(let k=0;k<26;k++){const d=document.createElement('div');d.className='dot';d.style.left=Math.random()*100+'vw';d.style.background=WC[k%7];d.style.setProperty('--dx',(Math.random()*120-60)+'px');d.style.animationDelay=Math.random()*.3+'s';document.body.appendChild(d);setTimeout(()=>d.remove(),2000)}
 }
@@ -392,7 +392,7 @@ function quizAns(m){
   if(m===target.m){
     busy=true;clearGlow();addStar(k.black?2:1);cheer(rnd(PRAISE));
     $('qMsg').textContent=k.black?`נכון! ${target.sp==='s'?k.sharpLong:k.flatLong} 🖤`:'נכון! זה '+k.name;
-    setTimeout(()=>{busy=false;newQ()},1250);
+    setTimeout(()=>{busy=false;newQ()},2100);
   }else{
     miss++;oops();shake();
     const sameName=!k.black&&!byM[m].black&&byM[m].w===k.w;
@@ -796,7 +796,7 @@ function setMode(m){
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){au();setMode(b.dataset.m)}});
 
 /* on the GitHub site: if a newer version was published, reload it (phones keep an old copy for a while) */
-const APP_V='2026-12-05-8';
+const APP_V='2026-12-06-1';
 if(location.hostname.endsWith('github.io')){
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_V='([^']+)'/);
