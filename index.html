@@ -60,7 +60,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .tapeIn{position:absolute;top:0;left:0;height:100%;transition:transform .45s cubic-bezier(.3,.7,.3,1);will-change:transform;cursor:pointer}
 .tapeIn svg{display:block}
 .playhead{position:absolute;top:0;bottom:0;left:20%;width:4px;margin-left:-2px;background:#ff2f6d;opacity:.55;pointer-events:none;border-radius:2px}
-#sbox{cursor:pointer}
+#sbox,#staff{cursor:pointer}
 .slot{flex:1;position:relative;display:flex}.piano{touch-action:none}
 .slot[hidden]{display:none}
 .wk{flex:1;position:relative;background:#fff;border-radius:0 0 12px 12px;box-shadow:0 6px 0 #c9c0d8;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 10px;color:#2a1a40}
@@ -155,6 +155,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
         <button class="btn small" data-l="4">+ שחורים</button>
         <button class="btn small" data-l="5">3 אוקטבות</button>
         <button class="btn small" data-l="6">הכל!</button>
+        <button class="btn small" data-l="7">🎵 בובות</button>
       </div>
       <div class="row">
         <button class="btn small" id="hear">🔊 שמע את התו</button>
@@ -225,7 +226,9 @@ for(let m=LO;m<=HI;m++){
   K.push(k);byM[m]=k;
 }
 const inR=(k,a,b)=>k.m>=a&&k.m<=b;
-const POOL={1:[60,62,64],2:[60,62,64,65,67],3:K.filter(k=>!k.black&&inR(k,60,72)).map(k=>k.m),4:K.filter(k=>inR(k,60,72)).map(k=>k.m),5:K.filter(k=>!k.black).map(k=>k.m),6:K.map(k=>k.m)};
+/* level 7: every note of "31. בובות" — right hand in treble clef, left hand in bass clef, as in the sheet */
+const SONG_NOTES={7:[[67,'t'],[69,'t'],[71,'t'],[72,'t'],[74,'t'],[55,'b'],[60,'b'],[62,'b']]};
+const POOL={7:SONG_NOTES[7].map(x=>x[0]),1:[60,62,64],2:[60,62,64,65,67],3:K.filter(k=>!k.black&&inR(k,60,72)).map(k=>k.m),4:K.filter(k=>inR(k,60,72)).map(k=>k.m),5:K.filter(k=>!k.black).map(k=>k.m),6:K.map(k=>k.m)};
 const SONGS=[
   {n:'סולם דו',q:[60,62,64,65,67,69,71,72,72,71,69,67,65,64,62,60]},
   {n:'יונתן הקטן',q:[67,64,64,65,62,62,60,62,64,65,67,67,67,67,64,64,65,62,62,60,64,67,67,60]},
@@ -277,6 +280,18 @@ function noteOf(k,sp){
   if(!k.black)return{d:k.d,acc:'',col:k.col};
   return sp==='f'?{d:k.dF,acc:'♭',col:WC[k.above]}:{d:k.dS,acc:'♯',col:WC[k.below]};
 }
+/* speak a note name and its clef in Hebrew (tap on a note on the staff) */
+let lastStaff=[];
+const ACCW={'♯':' דיאז','♭':' במול'};
+const CLEFW={t:'מפתח סול',b:'מפתח פה',treble:'מפתח סול',bass:'מפתח פה'};
+let heVoice=null;
+function pickVoice(){try{const v=speechSynthesis.getVoices();heVoice=v.find(x=>/^he|^iw/i.test(x.lang))||null}catch(e){}}
+try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
+function say(txt){
+  try{if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='he-IL';if(heVoice)u.voice=heVoice;u.rate=.9;markSelf(2.5);setTimeout(()=>speechSynthesis.speak(u),350)}catch(e){}
+}
+const noteWord=(d,acc)=>WN[((d%7)+7)%7]+(ACCW[acc]||'');
+function sayNotes(names,clef){const t=names.join(' ו')+', '+CLEFW[clef];say(t);return t}
 function staff(n){
   const L=(x1,x2,y,w=2)=>`<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="currentColor" stroke-width="${w}"/>`;
   let h='';
@@ -285,9 +300,11 @@ function staff(n){
   h+=`<text x="18" y="86" font-size="50" font-family="${MF}" fill="currentColor">𝄞</text>`;
   h+=`<text x="18" y="142" font-size="50" font-family="${MF}" fill="currentColor">𝄢</text>`;
   const x=196,arr=n?(Array.isArray(n)?n:[n]):[];
-  const P=arr.map(o=>({...o,tre:o.d>=7,y:o.d>=7?98-(o.d-9)*6:130-(o.d-5)*6}));
+  const P=arr.map(o=>{const tre=o.cl?o.cl==='t':o.d>=7;return{...o,tre,y:tre?98-(o.d-9)*6:130-(o.d-5)*6}});
+  lastStaff=P;
   P.forEach(o=>{
     if(o.tre&&o.d<=7)h+=L(x-17,x+17,110);
+    if(!o.tre&&o.d>=7)h+=L(x-17,x+17,118);
     if(o.d>=19)h+=L(x-17,x+17,38);
     if(o.d>=21)h+=L(x-17,x+17,26);
     if(o.acc)h+=`<text x="${x-38}" y="${o.y+9}" font-size="28" font-weight="700" font-family="${MF}" fill="currentColor">${o.acc}</text>`;
@@ -314,13 +331,15 @@ piano.querySelectorAll('button').forEach(b=>BTN[b.dataset.m]=b);
 const mq=matchMedia('(min-width:740px)');
 const inView=m=>m>=48+12*view&&m<=60+12*view;
 function layout(){
-  const all=mq.matches,hwR=mode==='hw'?hwRange():null,lo=hwR?hwR[0]:48+12*view,hi=hwR?hwR[1]:lo+12;
+  const all=mq.matches,hwR=mode==='hw'?hwRange():songR(),lo=hwR?hwR[0]:48+12*view,hi=hwR?hwR[1]:lo+12;
   slots.forEach(s=>{const m=+s.dataset.m,vis=all||(m>=lo&&m<=hi);s.hidden=!vis;const bk=s.querySelector('.bk');if(bk)bk.hidden=!all&&m===hi});
   $('octs').hidden=all||!!hwR;
   piano.classList.toggle('dense',!all&&hi-lo>12);
   document.querySelectorAll('#octs button').forEach(b=>b.classList.toggle('on',+b.dataset.v===view));
 }
-function showKey(m){if(mode==='hw'||mq.matches||inView(m))return;view=Math.max(0,Math.min(2,Math.floor((m-48)/12)));layout()}
+/* song level in the quiz: on a phone show exactly the keys the song uses */
+function songR(){if(mode!=='quiz'||!SONG_NOTES[level])return null;const ms=POOL[level];return[Math.min(...ms),Math.max(...ms)]}
+function showKey(m){if(mode==='hw'||songR()||mq.matches||inView(m))return;view=Math.max(0,Math.min(2,Math.floor((m-48)/12)));layout()}
 try{mq.addEventListener('change',layout)}catch(e){mq.addListener(layout)}
 $('octs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){view=+b.dataset.v;layout()}});
 
@@ -380,10 +399,10 @@ const PRAISE=['כל הכבוד!','מעולה!','אלוף!','יופי!','נכון
 
 /* ---------- quiz ---------- */
 function paintLevels(){document.querySelectorAll('#levels button').forEach(b=>b.classList.toggle('on',+b.dataset.l===level));$('hints').classList.toggle('on',hints)}
-function drawTarget(){const n=noteOf(byM[target.m],target.sp);if(!hints)n.col=null;staff(n)}
+function drawTarget(){const n=noteOf(byM[target.m],target.sp);if(target.cl)n.cl=target.cl;if(!hints)n.col=null;staff(n)}
 function newQ(){
   const pool=POOL[level];let t;do t=rnd(pool);while(target&&t===target.m&&pool.length>1);
-  const k=byM[t];target={m:t,sp:k.black?rnd(['s','f']):''};miss=0;clearGlow();drawTarget();
+  const k=byM[t],cl=SONG_NOTES[level]?SONG_NOTES[level].find(x=>x[0]===t)[1]:'';target={m:t,sp:k.black?rnd(['s','f']):'',cl};miss=0;clearGlow();drawTarget();
   $('qMsg').textContent=k.black?'תו עם '+(target.sp==='s'?'דיאז ♯':'במול ♭')+' — איזה קליד שחור?':'איזה תו זה? לחץ על הקליד';
 }
 function quizAns(m){
@@ -400,9 +419,14 @@ function quizAns(m){
     else $('qMsg').textContent=sameName?`נכון ${k.name}, אבל בגובה אחר! נסה שוב`:'כמעט! נסה שוב';
   }
 }
-$('levels').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;level=+b.dataset.l;ls('level',level);paintLevels();target=null;newQ()});
+$('levels').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;level=+b.dataset.l;ls('level',level);paintLevels();layout();target=null;newQ()});
 $('hints').onclick=()=>{hints=!hints;ls('hints',hints?'1':'0');paintLevels();if(target)drawTarget()};
 $('hear').onclick=()=>{if(target)tone(target.m)};
+$('staff').addEventListener('click',()=>{
+  if(!lastStaff.length)return;
+  const g=lastStaff[0].tre?'t':'b',names=lastStaff.filter(o=>(o.tre?'t':'b')===g).map(o=>noteWord(o.d,o.acc));
+  sayNotes(names,g);
+});
 
 /* ---------- songs ---------- */
 $('songs').innerHTML=SONGS.map((s,k)=>`<button class="btn small" data-s="${k}">${s.n}</button>`).join('');
@@ -597,7 +621,9 @@ function sheetClickAt(box,cx,cy){
   ms.forEach((m,i)=>{map[m]=best.fs[i]??'';tone(m,0,1,.26)});
   clearTimeout(nextT);glowSet(map);
   const names=ms.map(m=>{const kk=byM[m];return kk?(kk.black?kk.sharp:kk.name):''}).join(' + '),fz=best.fs.filter(f=>f!=null).join('+');
-  $('hwMsg').textContent=`👆 התו הזה הוא ${names}`+(fz?` · אצבע ${fz}`:'');
+  const clef=(HW[hwP].score.clefs||[])[best.k]||'treble',spoken=ms.map(m=>{const kk=byM[m];return kk?(kk.black?kk.sharpLong:kk.name):''});
+  sayNotes(spoken,clef);
+  $('hwMsg').textContent=`👆 התו הזה הוא ${names} (${CLEFW[clef]})`+(fz?` · אצבע ${fz}`:'');
   clearTimeout(hintT);hintT=setTimeout(()=>{if(mode==='hw')hwGuide()},2500);
 }
 let hintT=null;
@@ -796,7 +822,7 @@ function setMode(m){
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b){au();setMode(b.dataset.m)}});
 
 /* on the GitHub site: if a newer version was published, reload it (phones keep an old copy for a while) */
-const APP_V='2026-12-06-1';
+const APP_V='2026-12-11-1';
 if(location.hostname.endsWith('github.io')){
   fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
     const m=t.match(/const APP_V='([^']+)'/);
